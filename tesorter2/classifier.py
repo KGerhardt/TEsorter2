@@ -118,7 +118,7 @@ DB_CONFIGS = {
     "sine": SINE_CONFIG,
     "sine-animals": SINE_CONFIG,
     "pfam-te": PFAMTE_CONFIG,
-    "dfam-core": DFAMDB_CONFIG,
+    "dfam-base": DFAMDB_CONFIG,
     "dfam-extended": DFAMDB_CONFIG,
     "dfam-deep": DFAMDB_CONFIG,
     "dfam-complete": DFAMDB_CONFIG,
@@ -352,6 +352,12 @@ def apply_filters(hits, indices, min_cov=20.0, max_evalue=1e-3,
                   min_acc=0.5, min_norm_score=0.1, compat_rounding=False):
     """Apply filters to selected hits.
 
+    The thresholds are TEsorter's defaults. A config may override them with a
+    `_filters` dict of these keyword names (the TEsorter-compatible CLI sets it
+    from -cov/-eval/-prob/-score); classify_sequences and
+    select_domain_indices both pass it through, so the classification and
+    the domain exports filter alike.
+
     Uses full precision by default. --compat-tesorter-rounding rounds
     norm_score to 2 decimal places before threshold comparison.
     """
@@ -376,7 +382,8 @@ def select_domain_indices(hits, config, compat_rounding=False):
     competing model in the raw hit table.
     """
     best_idx = hmm2best(hits, config, compat_rounding=compat_rounding)
-    return apply_filters(hits, best_idx, compat_rounding=compat_rounding)
+    return apply_filters(hits, best_idx, compat_rounding=compat_rounding,
+                         **config.get("_filters", {}))
 
 
 # ---------------------------------------------------------------------------
@@ -644,7 +651,8 @@ def classify_sequences(hits, config, gydb_clade_map=None, compat_rounding=False,
     log.info(f"  hmm2best: {len(best_idx)} domain assignments")
 
     # Step 2: filter
-    filtered_idx = apply_filters(hits, best_idx, compat_rounding=compat_rounding)
+    filtered_idx = apply_filters(hits, best_idx, compat_rounding=compat_rounding,
+                         **config.get("_filters", {}))
     log.info(f"  After filter: {len(filtered_idx)} assignments")
 
     # Step 3: group by base_seq and classify

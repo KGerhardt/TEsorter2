@@ -207,7 +207,7 @@ Requires at least one database.
 ### Multiple databases
  
 **Most bundled databases are searched by default.** Omitting `-d` searches rexdb, gydb, line, tir,
-sine, sine-animals, pfam-te and dfam-core; pass `-d rexdb,gydb` to restrict the set, or
+sine, sine-animals, pfam-te and dfam-base; pass `-d rexdb,gydb` to restrict the set, or
 `--max-search` to force every alias including the ones that are off by default (the
 deeper Dfam collections). Each primary database classifies independently and reconciliation resolves
 them afterwards, so more databases means more evidence rather than more ambiguity — at
@@ -215,7 +215,7 @@ proportionally more compute.
 
 #### Subordinate databases
 
-The four Dfam collections (`dfam-core`, `dfam-extended`, `dfam-deep`, `dfam-complete`) are a
+The four Dfam collections (`dfam-base`, `dfam-extended`, `dfam-deep`, `dfam-complete`) are a
 **fallback layer, not competitors**. They run after every primary database has classified what it
 can, against only the sequences that were left unclassified, and they are reconciled among
 themselves rather than entering the cross-database vote. The protein cascade is the stronger
@@ -223,12 +223,12 @@ evidence where it speaks, so a DNA consensus model is never given the chance to 
 fills gaps. The layer runs before BLAST pass-2, so the weaker nucleotide-similarity pass sees only
 what profile evidence could not reach.
 
-The aliases are **hierarchical**: `-d dfam-deep` searches `dfam-core`, `dfam-extended` and
+The aliases are **hierarchical**: `-d dfam-deep` searches `dfam-base`, `dfam-extended` and
 `dfam-deep`. The files themselves are disjoint, so nothing is searched twice.
 
 Each collection is the previous one plus the next tranche of models, ordered by measured cost per
 correctly recovered sequence, so each step costs roughly an order of magnitude more per label than
-the one before it. `dfam-core` is on by default; the rest are opt-in.
+the one before it. `dfam-base` is on by default; the rest are opt-in.
 
 The three reconciliation stages:
  

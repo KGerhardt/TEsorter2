@@ -63,7 +63,7 @@ DB_ALIASES = {
     # (one-sided Wilson bound), and the collections are disjoint: the aliases
     # below stack, so a model stored in more than one file would be searched
     # more than once.
-    "dfam-core":     "Dfam_curated_core.hmm.gz",
+    "dfam-base":     "Dfam_curated_base.hmm.gz",
     "dfam-extended": "Dfam_curated_extended.hmm.gz",
     "dfam-deep":     "Dfam_curated_deep.hmm.gz",
     "dfam-complete": "Dfam_curated_complete.hmm.gz",
@@ -73,11 +73,11 @@ DB_ALIASES = {
 # `dfam-deep` is 106 models on its own and means nothing without the 346 in
 # front of it, so asking for depth asks for everything up to that depth. Kept
 # as an expansion over disjoint files rather than as four cumulative files,
-# which would store the core models four times.
+# which would store the base models four times.
 DB_EXPANSIONS = {
-    "dfam-extended": ("dfam-core", "dfam-extended"),
-    "dfam-deep":     ("dfam-core", "dfam-extended", "dfam-deep"),
-    "dfam-complete": ("dfam-core", "dfam-extended", "dfam-deep",
+    "dfam-extended": ("dfam-base", "dfam-extended"),
+    "dfam-deep":     ("dfam-base", "dfam-extended", "dfam-deep"),
+    "dfam-complete": ("dfam-base", "dfam-extended", "dfam-deep",
                       "dfam-complete"),
 }
 
@@ -86,11 +86,11 @@ DB_EXPANSIONS = {
 # cascade is 97.8% accurate at order level on what it classifies, so letting a
 # DNA model outvote it would trade a good call for a worse one. Running them
 # second also keeps them out of the cross-database vote entirely.
-SUBORDINATE_DBS = ("dfam-core", "dfam-extended", "dfam-deep", "dfam-complete")
+SUBORDINATE_DBS = ("dfam-base", "dfam-extended", "dfam-deep", "dfam-complete")
 
 # Aliases that exist but are not searched unless named with -d.
 #
-# pfam-te and dfam-core are now default-ON. dfam-core costs about a third of
+# pfam-te and dfam-base are now default-ON. dfam-base costs about a third of
 # the AnnoSINE search that already ships and recovers ~5,000 RepBase sequences
 # the protein cascade misses, at 26 wrong labels; the deeper collections cost
 # 3x, 6x and 12x that and are opt-in.
@@ -182,6 +182,14 @@ def parse_args(argv=None):
                           "input's scale so a verdict cannot depend on which "
                           "group a sequence landed in. Use this flag to get "
                           "the unpartitioned behaviour back.")
+    seq.add_argument("--partition-threads", type=int, default=1, metavar="T",
+                     help="Threads per partition group (default 1). The run "
+                          "splits into processors / T groups and every engine "
+                          "in a group -- nail, hmmer, BATH, nhmmer -- runs "
+                          "with T threads, so groups x threads stays at -p. "
+                          "T = -p is one group, the same as --no-partition. "
+                          "For benchmarking engines' own threading against "
+                          "partitioning; must divide -p.")
     seq.add_argument("--memory-db", action="store_true", default=False,
                      help="Build the results database in RAM and copy it to "
                           "disk in one sequential pass at the end. Index "
@@ -343,7 +351,7 @@ def main():
         db_names = [s.strip() for s in args.database.split(",")]
 
     # Expand hierarchical aliases, preserving order and dropping duplicates so
-    # naming both dfam-core and dfam-deep searches core exactly once.
+    # naming both dfam-base and dfam-deep searches base exactly once.
     expanded = []
     for name in db_names:
         for part in DB_EXPANSIONS.get(name, (name,)):
@@ -449,7 +457,7 @@ def main():
 
     # An extended run searches only what the earlier run did not. Naming a
     # database it already has is not an error: dfam-extended pulls in
-    # dfam-core, which is exactly the one to skip.
+    # dfam-base, which is exactly the one to skip.
     old_per_db, old_is_dna = {}, {}
     if extending:
         done = extend.searched_databases(conn)
@@ -536,7 +544,13 @@ def main():
     # over-decomposing measured worse, not better -- 256 groups over 64 cores
     # made the engines do 20% more total work for the same hits, because each
     # invocation reloads its models. One group per worker is the whole design.
-    n_groups = args.processors if args.partition else 0
+    threads = args.partition_threads
+    if threads < 1 or args.processors % threads:
+        raise SystemExit("--partition-threads %d must be >= 1 and divide -p %d"
+                         % (threads, args.processors))
+    n_groups = args.processors // threads if args.partition else 0
+    if n_groups == 1:
+        n_groups = 0       # one group of -p threads is the unpartitioned path
     if n_groups and n_groups > len(nucl_lengths):
         log.warning("%d processors exceeds the %d input sequences; "
                     "partitioning into %d groups",
@@ -577,8 +591,8 @@ def main():
                        else {k: nucl_lengths[k] for k in subset})
             return partition.run_partitioned(
                 conn, fasta, paths, alphas, _workdir(tag),
-                n_groups, args.processors,
-                dict(cascade_kwargs, n_workers=1),
+                n_groups, n_groups,
+                dict(cascade_kwargs, n_workers=threads),
                 seq_index=seq_index, lengths=lengths, cleanup=args.cleanup,
                 timing=args.emit_timing)
         return hierarchical_search.run_cascade(

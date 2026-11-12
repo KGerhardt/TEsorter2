@@ -38,6 +38,10 @@ Issues = "https://github.com/KGerhardt/TEsorter2/issues"
 [project.scripts]
 tesorter2 = "tesorter2.pipeline:main"
 tesorter2-compat = "tesorter2.tesorter_compat:main"
+# The literal name pipelines call (EDTA runs `${TEsorter}TEsorter`), so
+# TEsorter2 replaces TEsorter with no change to the caller. Installing both
+# packages in one environment means whichever installed last owns this name.
+TEsorter = "tesorter2.tesorter_compat:main"
 tesorter2-emit = "tesorter2.emit:main"
 tesorter2-subset = "tesorter2.subset:main"
 

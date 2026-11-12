@@ -514,7 +514,7 @@ def run_cascade(conn, input_fasta, db_paths, db_alphabets, outdir,
                 compat_voting=False, aa_fasta=None, mask_stops=False,
                 min_clade_delta=0.0, seq_type="nucl",
                 search_space_mb=None, evalue_scale=1.0, seq_index=None,
-                dna_level=0):
+                dna_level=None):
     """Run the cascade level by level. Returns {db_name: [results]}.
 
     **A level is every database, then deconfliction, then the next level.**
@@ -537,8 +537,17 @@ def run_cascade(conn, input_fasta, db_paths, db_alphabets, outdir,
 
     Databases with different stage counts drop out as they are exhausted: a DNA
     database has one stage, so it contributes to the level named by
-    `dna_level` and is done, while the amino-acid databases continue. Which
-    level that should be is an empirical question -- see the note on dna_level.
+    `dna_level` and is done, while the amino-acid databases continue.
+
+    **Protein always wins, so DNA databases run last.** The final vote puts
+    every protein database above every DNA one (`vote_tier`), but a level
+    barrier retires whatever it settles: with AnnoSINE at level 0, a sequence
+    nail missed and AnnoSINE hit was finished there, and hmmer and bath never
+    searched it -- a protein call that could have won the vote was never made.
+    `dna_level=None` (the default) therefore places the DNA databases one level
+    after the last protein stage, on only what the protein cascade left. The
+    barrier votes by the same tiers as the final vote, so an explicit earlier
+    `dna_level` cannot outvote a protein call at its own level either.
     """
     lengths = list(_iter_names(input_fasta))
     all_names = [name for name, _ in lengths]
@@ -553,6 +562,9 @@ def run_cascade(conn, input_fasta, db_paths, db_alphabets, outdir,
                  search_space_mb, own_mb, len(all_names))
 
     protein_stages = stages_for_input(protein_stages, seq_type)
+    if dna_level is None:     # after the protein cascade; see run_cascade
+        dna_level = len(protein_stages) if any(
+            a != DNA_ALPHABET for a in db_alphabets.values()) else 0
     reject_floors = reject_floors or {}
 
     sources = {"nucl": None if seq_type == "prot" else input_fasta,
@@ -603,6 +615,7 @@ def run_cascade(conn, input_fasta, db_paths, db_alphabets, outdir,
     if not plans:
         return {}
     n_levels = max(max(p[0]) for p in plans.values()) + 1
+    tiers = {db: vote_tier(db, db_alphabets[db]) for db in plans}
     log.info("Cascade: %d level(s) over %d database(s); a reconciled call at "
              "any level ends that sequence for every database",
              n_levels, len(plans))
@@ -713,7 +726,7 @@ def run_cascade(conn, input_fasta, db_paths, db_alphabets, outdir,
         settled = set()
         if level_results:
             settled = {r["id"] for r in
-                       reconcile_classifications(level_results)}
+                       reconcile_classifications(level_results, tiers=tiers)}
         remaining -= settled
         for db_name in level_results:
             _record_exits(conn, db_name, level,

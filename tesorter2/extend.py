@@ -1,7 +1,7 @@
 """Add databases to a finished run's results database (`--extend`).
 
-A run that searched the core set can take dfam-extended, or any other
-database, without searching the core set again. The new databases' hits go
+A run that searched the base set can take dfam-extended, or any other
+database, without searching the base set again. The new databases' hits go
 into the existing database through its own schema, the earlier databases'
 calls are rebuilt from the hits already stored there, and everything that
 depends on the whole set of calls -- the cross-database vote, the Dfam round's

@@ -292,8 +292,9 @@ def run_partitioned(conn, input_fasta, db_paths, db_alphabets, outdir,
         jobs.append((i, p, db_paths, db_alphabets, part_dir, cascade_kwargs,
                      search_space_mb, scale, seq_index))
 
-    log.info("Searching %d groups across %d workers, one thread each",
-             n_groups, min(n_groups, n_workers))
+    log.info("Searching %d groups across %d workers, %d thread(s) each",
+             n_groups, min(n_groups, n_workers),
+             cascade_kwargs.get("n_workers", 1))
     per_db = {}
     merged = 0
     # Each group is merged as it lands, not after the pool drains. The parent

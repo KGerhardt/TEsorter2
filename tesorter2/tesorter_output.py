@@ -105,16 +105,23 @@ def _write_fasta(f, header, seq, wrap=None):
 
 
 def _skip_row(keep, target, model, env_from, env_to,
-              hmm_cov, evalue, acc, norm_score):
-    """Whether a raw hit row should be left out of a domain export."""
+              hmm_cov, evalue, acc, norm_score, filters=None):
+    """Whether a raw hit row should be left out of a domain export.
+
+    filters takes classifier.apply_filters' keyword names; missing keys keep
+    TEsorter's defaults.
+    """
     if keep is not None:
         return (target, model, env_from, env_to) not in keep
-    return not (hmm_cov >= 20 and evalue <= 1e-3 and acc >= 0.5
-                and norm_score >= 0.1)
+    f = filters or {}
+    return not (hmm_cov >= f.get("min_cov", 20.0)
+                and evalue <= f.get("max_evalue", 1e-3)
+                and acc >= f.get("min_acc", 0.5)
+                and norm_score >= f.get("min_norm_score", 0.1))
 
 
 def _domain_rows(conn, db_name, nucl_lengths, seq_type="nucl",
-                 hits_table="legacy_hits", keep=None):
+                 hits_table="legacy_hits", keep=None, filters=None):
     """Filtered domain hits, in the order TEsorter emits them.
 
     TEsorter writes every domain-level file from one list sorted by sequence
@@ -137,7 +144,7 @@ def _domain_rows(conn, db_name, nucl_lengths, seq_type="nucl",
         norm_score = round(score / model_len, 2)
 
         if _skip_row(keep, target, model, env_from, env_to,
-                     hmm_cov, evalue, acc, norm_score):
+                     hmm_cov, evalue, acc, norm_score, filters):
             continue
 
         # Convert to nucleotide coordinates
@@ -329,7 +336,8 @@ def generate_cls_pep(conn, prefix, db_name, aa_fasta, classifications,
 def generate_all_outputs(conn, prefix, db_name, input_fasta, aa_fasta,
                          nucl_lengths, classifications,
                          seq_type="nucl", no_reverse=False, no_library=False,
-                         hits_table="legacy_hits", domain_files=True, keep=None):
+                         hits_table="legacy_hits", domain_files=True, keep=None,
+                         filters=None):
     """Generate all TEsorter-compatible output files.
 
     domain_files=False emits only the library (.cls.lib), which needs nothing
@@ -345,7 +353,7 @@ def generate_all_outputs(conn, prefix, db_name, input_fasta, aa_fasta,
         # One filtered, coordinate-sorted row list feeds every domain file, so
         # they stay consistent with each other and with TEsorter's ordering.
         rows = _domain_rows(conn, db_name, nucl_lengths, seq_type,
-                            hits_table, keep)
+                            hits_table, keep, filters)
         generate_dom_gff3(conn, prefix, db_name, nucl_lengths, seq_type,
                           rows=rows)
         generate_dom_tsv(conn, prefix, db_name, rows=rows)
