@@ -103,6 +103,10 @@ def plan_groups(fasta, n_groups, lengths=None):
     else:
         lengths = list(lengths)
     lengths.sort(key=lambda x: -x[1])
+    # At most one group per sequence. A search can get fewer sequences than
+    # processors (the subordinate pass sees only what the primary arm left
+    # unclassified), and an empty group's FASTA makes pyfastx raise in its worker.
+    n_groups = max(1, min(n_groups, len(lengths)))
 
     bins = [(0, i) for i in range(n_groups)]
     heapq.heapify(bins)
@@ -280,6 +284,7 @@ def run_partitioned(conn, input_fasta, db_paths, db_alphabets, outdir,
     """
     groups, sizes, total_residues = plan_groups(input_fasta, n_groups,
                                                 lengths=lengths)
+    n_groups = len(groups)  # plan_groups caps it at the sequence count
     part_dir = os.path.join(outdir, "partitions")
     paths = write_groups(input_fasta, groups, part_dir)
 
