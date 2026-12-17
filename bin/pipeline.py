@@ -612,7 +612,10 @@ def main(argv=None):
         # The earlier pass-2 searched a different split of hit and no-hit
         # sequences; redo it over everything.
         extend.clear_pass2(conn)
-    if all_classifications and not args.disable_pass2:
+    # An external library is a target set of its own, so pass-2 also runs when
+    # the profile search classified nothing.
+    if ((all_classifications or args.pass2_classified_fasta)
+            and not args.disable_pass2):
         log.info(f"--- pass-2 ({args.pass2_aligner}) ---")
         if args.pass2_aligner == "minimap2":
             minimap2_version()
@@ -637,18 +640,18 @@ def main(argv=None):
             store_classifications(conn, blast_cls, database="blast_pass2")
             all_results = list(reconciled) + blast_cls
 
-    # Export combined classification
-    if all_results:
-        combined_tsv = os.path.join(outdir, f"{prefix}.cls.tsv")
-        # Lineage rides on the combined file only: the per-database .cls.tsv
-        # stays at TEsorter's exact 7 columns, which is what EDTA consumes.
-        export_classification_tsv(
-            all_results, combined_tsv,
-            include_secondary=not args.compat_tesorter_output,
-            include_so=not args.compat_tesorter_output,
-            include_lineage=not args.compat_tesorter_output,
-        )
-        log.info(f"  Combined: {len(all_results)} classified -> {combined_tsv}")
+    # Export combined classification. Written even when nothing was classified
+    # (header only), so a missing file can only mean a failed run.
+    combined_tsv = os.path.join(outdir, f"{prefix}.cls.tsv")
+    # Lineage rides on the combined file only: the per-database .cls.tsv
+    # stays at TEsorter's exact 7 columns, which is what EDTA consumes.
+    export_classification_tsv(
+        all_results, combined_tsv,
+        include_secondary=not args.compat_tesorter_output,
+        include_so=not args.compat_tesorter_output,
+        include_lineage=not args.compat_tesorter_output,
+    )
+    log.info(f"  Combined: {len(all_results)} classified -> {combined_tsv}")
     # TEsorter's RepeatMasker library, over the combined calls and pass-2.
     if not args.no_library:
         from .tesorter_output import generate_cls_lib
