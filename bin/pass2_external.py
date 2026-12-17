@@ -108,6 +108,8 @@ def merge_classified_fastas(out_fa, fa_primary, fa_extra=None, clean_nucl=True):
 
     def emit_records(path, fout):
         nonlocal n
+        if os.path.getsize(path) == 0:      # pyfastx refuses an empty file
+            return
         fa = pyfastx.Fasta(path, build_index=True)
         for rec in fa:
             rid = _format_gff_id(rec.name)
